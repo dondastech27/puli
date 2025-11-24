@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { User, Shield, Users, CheckCircle, ChevronRight, ChevronLeft } from 'lucide-react';
 import clsx from 'clsx';
 import { supabase } from '../lib/supabaseClient';
+import { PLAN_DATA, PLAN_BENEFITS } from '../data/plans';
 
 const NewPolicy = () => {
     const navigate = useNavigate();
@@ -20,9 +21,10 @@ const NewPolicy = () => {
         email: '',
         address: '',
         // Step 2: Plan Selection
-        planType: 'Gold',
-        coverAmount: '20000',
-        premium: '250',
+        planCategory: 'family',
+        planType: '',
+        coverAmount: '0',
+        premium: '0',
         // Step 3: Dependents
         dependents: []
     });
@@ -252,68 +254,122 @@ const NewPolicy = () => {
                         <h2 className="text-xl font-semibold text-slate-800 border-b border-slate-100 pb-4">Plan Selection</h2>
                         <p className="text-slate-500">Select a funeral plan that suits the member's needs.</p>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {['Silver', 'Gold', 'Platinum'].map((plan) => (
-                                <div
-                                    key={plan}
-                                    onClick={() => setFormData(prev => ({ ...prev, planType: plan, premium: plan === 'Silver' ? '150' : plan === 'Gold' ? '250' : '450' }))}
+                        {/* Category Selection */}
+                        <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
+                            {['family', 'single', 'motjha', 'specials'].map((cat) => (
+                                <button
+                                    key={cat}
+                                    onClick={() => setFormData(prev => ({ ...prev, planCategory: cat, planType: '' }))}
                                     className={clsx(
-                                        "cursor-pointer rounded-xl border-2 p-6 transition-all duration-200 relative overflow-hidden",
-                                        formData.planType === plan
-                                            ? "border-primary-500 bg-primary-50 shadow-md"
-                                            : "border-slate-200 hover:border-primary-200 hover:bg-slate-50"
+                                        "px-4 py-2 rounded-lg font-medium capitalize whitespace-nowrap transition-colors",
+                                        formData.planCategory === cat
+                                            ? "bg-primary-500 text-white"
+                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                     )}
                                 >
-                                    {formData.planType === plan && (
-                                        <div className="absolute top-0 right-0 bg-primary-500 text-white px-3 py-1 text-xs font-bold rounded-bl-lg">
-                                            SELECTED
-                                        </div>
-                                    )}
-                                    <h3 className={clsx("text-lg font-bold mb-2", formData.planType === plan ? "text-primary-700" : "text-slate-700")}>{plan} Plan</h3>
-                                    <p className="text-3xl font-bold text-slate-800 mb-4">
-                                        R {plan === 'Silver' ? '150' : plan === 'Gold' ? '250' : '450'}
-                                        <span className="text-sm font-normal text-slate-500">/pm</span>
-                                    </p>
-                                    <ul className="space-y-2 text-sm text-slate-600">
-                                        <li className="flex items-center gap-2">
-                                            <CheckCircle size={16} className="text-green-500" />
-                                            R {plan === 'Silver' ? '10,000' : plan === 'Gold' ? '20,000' : '50,000'} Cover
-                                        </li>
-                                        <li className="flex items-center gap-2">
-                                            <CheckCircle size={16} className="text-green-500" />
-                                            Grocery Benefit
-                                        </li>
-                                        {plan !== 'Silver' && (
-                                            <li className="flex items-center gap-2">
-                                                <CheckCircle size={16} className="text-green-500" />
-                                                Airtime Benefit
-                                            </li>
-                                        )}
-                                        {plan === 'Platinum' && (
-                                            <li className="flex items-center gap-2">
-                                                <CheckCircle size={16} className="text-green-500" />
-                                                Tombstone Benefit
-                                            </li>
-                                        )}
-                                    </ul>
-                                </div>
+                                    {cat === 'motjha' ? 'Motjha / Society' : cat} Plans
+                                </button>
                             ))}
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            {Object.keys(PLAN_DATA[formData.planCategory] || {}).map((planName) => {
+                                const benefits = PLAN_BENEFITS[planName] || {};
+                                const isSelected = formData.planType === planName;
+
+                                // Calculate Premium
+                                let calculatedPremium = 'N/A';
+                                const planPricing = PLAN_DATA[formData.planCategory][planName];
+
+                                if (formData.dateOfBirth) {
+                                    const age = new Date().getFullYear() - new Date(formData.dateOfBirth).getFullYear();
+
+                                    if (formData.planCategory === 'motjha' || formData.planCategory === 'specials') {
+                                        // For Motjha, pricing is based on members count (default to 6 or 10)
+                                        // For now, show the base price (e.g. for 6 members) or a range
+                                        const prices = Object.values(planPricing);
+                                        calculatedPremium = prices.length > 0 ? `From R ${Math.min(...prices)}` : 'N/A';
+                                    } else {
+                                        // For Single/Family, pricing is based on age range
+                                        // Find matching range
+                                        const rangeKey = Object.keys(planPricing).find(range => {
+                                            const [min, max] = range.split('-').map(Number);
+                                            return age >= min && age <= max;
+                                        });
+
+                                        if (rangeKey) {
+                                            calculatedPremium = `R ${planPricing[rangeKey]}`;
+                                        } else {
+                                            calculatedPremium = 'Age N/A';
+                                        }
+                                    }
+                                } else {
+                                    calculatedPremium = 'Enter DOB';
+                                }
+
+                                return (
+                                    <div
+                                        key={planName}
+                                        onClick={() => {
+                                            const price = calculatedPremium.startsWith('R ') ? calculatedPremium.replace('R ', '') : '0';
+                                            setFormData(prev => ({
+                                                ...prev,
+                                                planType: planName,
+                                                premium: price,
+                                                coverAmount: benefits.cover || '0'
+                                            }));
+                                        }}
+                                        className={clsx(
+                                            "cursor-pointer rounded-xl border-2 p-6 transition-all duration-200 relative overflow-hidden",
+                                            isSelected
+                                                ? "border-primary-500 bg-primary-50 shadow-md"
+                                                : "border-slate-200 hover:border-primary-200 hover:bg-slate-50"
+                                        )}
+                                    >
+                                        {isSelected && (
+                                            <div className="absolute top-0 right-0 bg-primary-500 text-white px-3 py-1 text-xs font-bold rounded-bl-lg">
+                                                SELECTED
+                                            </div>
+                                        )}
+                                        <h3 className={clsx("text-lg font-bold mb-2", isSelected ? "text-primary-700" : "text-slate-700")}>{planName}</h3>
+                                        <p className="text-3xl font-bold text-slate-800 mb-4">
+                                            {calculatedPremium}
+                                            <span className="text-sm font-normal text-slate-500">/pm</span>
+                                        </p>
+                                        <ul className="space-y-2 text-sm text-slate-600">
+                                            {benefits.cover && (
+                                                <li className="flex items-center gap-2">
+                                                    <CheckCircle size={16} className="text-green-500" />
+                                                    R {benefits.cover.toLocaleString()} Cover
+                                                </li>
+                                            )}
+                                            {benefits.casket && (
+                                                <li className="flex items-center gap-2">
+                                                    <CheckCircle size={16} className="text-green-500" />
+                                                    {benefits.casket}
+                                                </li>
+                                            )}
+                                            {benefits.grocery && (
+                                                <li className="flex items-center gap-2">
+                                                    <CheckCircle size={16} className="text-green-500" />
+                                                    Grocery Benefit
+                                                </li>
+                                            )}
+                                        </ul>
+                                    </div>
+                                );
+                            })}
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 mb-1">Cover Amount (R)</label>
-                                <select
-                                    name="coverAmount"
-                                    value={formData.coverAmount}
-                                    onChange={handleChange}
-                                    className="input-field w-full"
-                                >
-                                    <option value="10000">R 10,000</option>
-                                    <option value="20000">R 20,000</option>
-                                    <option value="30000">R 30,000</option>
-                                    <option value="50000">R 50,000</option>
-                                </select>
+                                <input
+                                    type="text"
+                                    value={formData.coverAmount ? `R ${parseInt(formData.coverAmount).toLocaleString()}` : 'R 0'}
+                                    className="input-field w-full bg-slate-50"
+                                    readOnly
+                                />
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 mb-1">Monthly Premium (R)</label>
